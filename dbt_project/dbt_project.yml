@@ -1,0 +1,47 @@
+name: mgr_mlops
+version: "0.1.0"
+config-version: 2
+profile: mgr_mlops
+
+model-paths: ["models"]
+test-paths: ["tests"]
+analysis-paths: ["analyses"]
+macro-paths: ["macros"]
+seed-paths: ["seeds"]
+target-path: target
+clean-targets: ["target", "dbt_packages"]
+
+vars:
+  study_start_date: "2015-01-01"
+  study_end_date: "2023-12-31"
+  # Must equal target.n_classes in configs/base.yaml (checked by tests/test_contracts.py).
+  n_price_segments: 3
+  england_ctry_code: "E92000001"
+  # Point-in-time ASHE join: a transaction in year y gets ASHE from year y - ashe_lag_years.
+  ashe_lag_years: 1
+  # EPC plausibility bounds; values outside become NULL (the transaction is kept).
+  epc_floor_area_min_m2: 15
+  epc_floor_area_max_m2: 500
+  epc_rooms_min: 1
+  epc_rooms_max: 20
+
+models:
+  mgr_mlops:
+    bronze:
+      +schema: bronze
+      # Tables, not views: each raw CSV (up to 5.5 GB) is parsed once, not on every test/ref.
+      +materialized: table
+    silver:
+      +schema: silver
+      +materialized: table
+    gold:
+      +schema: gold
+      +materialized: table
+
+seeds:
+  mgr_mlops:
+    +schema: seeds
+    lad_code_harmonisation:
+      +column_types:
+        lad_code_source: varchar
+        lad_code_target: varchar

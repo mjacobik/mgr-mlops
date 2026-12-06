@@ -1,0 +1,66 @@
+version: 2
+
+# Raw files live in data/raw/ (gitignored); paths are relative to dbt_project/.
+# Vintages, URLs and download steps: docs/data_sources.md.
+sources:
+  - name: raw
+    tables:
+      - name: ppd
+        description: HM Land Registry Price Paid Data, complete file (no header row).
+        # NOTE: dbt-duckdb runs str.format_map() on external_location, so no curly braces here:
+        # column names and types are passed as positional lists instead of a struct.
+        meta:
+          external_location: >-
+            read_csv('../data/raw/ppd/pp-complete.csv', header = false, delim = ',', quote = '"',
+              timestampformat = '%Y-%m-%d %H:%M',
+              names = ['transaction_id', 'price', 'date_of_transfer', 'postcode',
+                       'property_type', 'old_new', 'duration', 'paon', 'saon', 'street',
+                       'locality', 'town_city', 'district', 'county',
+                       'ppd_category_type', 'record_status'],
+              types = ['VARCHAR', 'BIGINT', 'TIMESTAMP', 'VARCHAR', 'VARCHAR', 'VARCHAR',
+                       'VARCHAR', 'VARCHAR', 'VARCHAR', 'VARCHAR', 'VARCHAR', 'VARCHAR',
+                       'VARCHAR', 'VARCHAR', 'VARCHAR', 'VARCHAR'])
+
+      - name: onspd
+        description: >
+          ONS Postcode Directory, August 2026 edition (hosted table, UK-wide, incl. terminated
+          postcodes). Column names carry their vintage (lad26cd, ctry26cd, ...); only stg_onspd
+          may reference them.
+        meta:
+          external_location: >-
+            read_csv('../data/raw/onspd/ONS_Postcode_Directory_(August_2026)_(Hosted_Table).csv',
+              header = true, all_varchar = true)
+
+      - name: imd2019
+        description: English Indices of Deprivation 2019, File 7 (scores, ranks, deciles), LSOA 2011.
+        meta:
+          external_location: >-
+            read_csv('../data/raw/imd2019/File_7_-_All_IoD2019_Scores__Ranks__Deciles_and_Population_Denominators_3.csv',
+              header = true)
+
+      - name: ashe
+        description: >
+          Nomis ASHE resident analysis (dataset ASHER), full-time workers, median gross weekly pay,
+          LAs as of April 2023, 2014-2022. Wide Nomis export with a text preamble and footer;
+          read headerless and filtered to rows with a GSS code in stg_ashe.
+          '#' = suppressed (unreliable), '-' = missing.
+        meta:
+          # Skip the 9-line preamble, the header row and the blank line after it (11 lines);
+          # footer lines have fewer fields and are NULL-padded, then filtered out in stg_ashe.
+          external_location: >-
+            read_csv('../data/raw/ashe/ashe_resident_la_2014_2022.csv', header = false,
+              skip = 11, delim = ',', quote = '"', null_padding = true, strict_mode = false,
+              all_varchar = true,
+              names = ['la_name', 'la_code',
+                       'pay_2014', 'cv_2014', 'pay_2015', 'cv_2015', 'pay_2016', 'cv_2016',
+                       'pay_2017', 'cv_2017', 'pay_2018', 'cv_2018', 'pay_2019', 'cv_2019',
+                       'pay_2020', 'cv_2020', 'pay_2021', 'cv_2021', 'pay_2022', 'cv_2022'])
+
+      - name: ucl_epc
+        description: >
+          UCL PPD-EPC attribute-linked dataset (Chi et al.), hpm_la_2024, one CSV per LA
+          (England and Wales). One row per PPD transaction linked to a Domestic EPC.
+        meta:
+          external_location: >-
+            read_csv('../data/raw/ucl_epc/hpm_la_2024/*.csv', header = true, all_varchar = true,
+              union_by_name = true)
