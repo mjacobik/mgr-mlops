@@ -1,0 +1,65 @@
+version: 2
+
+models:
+  - name: fct_transactions
+    description: Star-schema fact table; holds the quarterly relative price segment label.
+    meta: {grain: "1 row = 1 English standard residential transaction 2015Q1-2023Q4 (transaction_id)"}
+    columns:
+      - name: transaction_id
+        tests: [unique, not_null]
+      - name: price_segment
+        tests:
+          - not_null
+          - accepted_values:
+              arguments: {values: [0, 1, 2], quote: false}
+      - name: normalized_postcode
+        tests:
+          - relationships:
+              arguments: {to: ref('dim_postcode'), field: normalized_postcode}
+      - name: lsoa11cd
+        tests:
+          - relationships:
+              arguments: {to: ref('dim_neighbourhood'), field: lsoa11cd}
+      - name: ashe_lad_year_key
+        tests:
+          - relationships:
+              arguments: {to: ref('dim_local_authority_year'), field: lad_year_key}
+
+  - name: dim_postcode
+    meta: {grain: "1 row = 1 English postcode (normalized_postcode)"}
+    columns:
+      - name: normalized_postcode
+        tests: [unique, not_null]
+
+  - name: dim_neighbourhood
+    meta: {grain: "1 row = 1 LSOA 2011 in England (lsoa11cd)"}
+    columns:
+      - name: lsoa11cd
+        tests: [unique, not_null]
+
+  - name: dim_local_authority_year
+    meta: {grain: "1 row = 1 English LAD x ASHE year (lad_year_key)"}
+    columns:
+      - name: lad_year_key
+        tests: [unique, not_null]
+
+  - name: dim_dwelling_epc
+    meta: {grain: "1 row = 1 in-scope transaction with a linked EPC (transaction_id)"}
+    columns:
+      - name: transaction_id
+        tests: [unique, not_null]
+
+  - name: gold_ml_transactions
+    description: >
+      Denormalised ML table (fact + all dimensions). Feature allow-list: configs/base.yaml.
+      Identifiers, dates and price are never features.
+    meta: {grain: "1 row = 1 English standard residential transaction 2015Q1-2023Q4 (transaction_id)"}
+    columns:
+      - name: transaction_id
+        tests: [unique, not_null]
+      - name: price_segment
+        tests: [not_null]
+      - name: imd_score
+        tests: [not_null]
+      - name: ashe_weekly_pay_lag
+        tests: [not_null]
