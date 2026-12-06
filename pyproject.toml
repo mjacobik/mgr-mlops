@@ -1,0 +1,55 @@
+[project]
+name = "mgr-mlops"
+version = "0.1.0"
+description = "Adaptive MLOps under concept drift: English housing market 2015-2023 (master's thesis)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "duckdb>=1.1",
+    "dbt-core>=1.8",
+    "dbt-duckdb>=1.8",
+    "pandas>=2.2",
+    "pyarrow>=15",
+    "numpy>=1.26",
+    "scikit-learn>=1.4",
+    "xgboost>=2.0",
+    "lightgbm>=4.3",
+    "shap>=0.45",
+    "evidently>=0.6",
+    "mlflow>=2.12",
+    "pydantic>=2.6",
+    "pyyaml>=6.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.5",
+    "nbstripout>=0.7",
+]
+notebooks = [
+    "jupyterlab>=4.1",
+    "matplotlib>=3.8",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mgr_mlops"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "N", "SIM", "PTH", "NPY", "PD"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
