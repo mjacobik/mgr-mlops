@@ -1,0 +1,59 @@
+# Base experiment config — every parameter used by src/ must live here (AGENTS.md §7).
+experiment_name: walk_forward_main
+random_state: 42
+
+paths:
+  warehouse: data/warehouse/mgr.duckdb
+  mlruns: mlruns
+  gold_table: gold_ml_dataset
+
+periods:
+  base_start: "2015Q1"
+  base_end: "2019Q4"
+  eval_start: "2020Q1"
+  eval_end: "2023Q4"
+
+target:
+  column: price_segment
+  n_classes: 3            # must equal dbt var n_price_segments
+  class_names: [budget, mid, premium]
+
+model:
+  type: xgboost           # xgboost | lightgbm
+  params: {}
+
+strategy:
+  name: drift_triggered   # static | periodic | drift_triggered
+  window_type: sliding    # sliding | expanding
+  window_size_quarters: 8
+
+drift:
+  stattest: ks            # ks | wasserstein | psi
+  stattest_threshold: 1.0e-3
+  cat_stattest: chisquare
+  drift_share: 0.5
+
+evaluation:
+  tolerance: 0.05
+  f1_ref_quarters: ["2019Q1", "2019Q2", "2019Q3", "2019Q4"]
+
+features:
+  # Allow-list: ONLY these gold_ml_transactions columns enter the model (AGENTS.md section 6).
+  categorical: [property_type, tenure, rgn_code, ruc11_class]
+  numerical:
+    - is_new_build
+    - latitude
+    - longitude
+    - imd_score
+    - imd_income_score
+    - imd_employment_score
+    - imd_education_score
+    - imd_health_score
+    - imd_crime_score
+    - imd_barriers_score
+    - imd_living_env_score
+    - ashe_weekly_pay_lag
+  # Dwelling attributes from the UCL PPD-EPC link; toggle to measure their contribution.
+  # epc_energy_efficiency is deliberately excluded (EPC may be lodged after the sale).
+  use_epc: true
+  epc_numerical: [epc_floor_area_m2, epc_habitable_rooms, epc_construction_year]

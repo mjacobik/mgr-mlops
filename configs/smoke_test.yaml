@@ -1,0 +1,7 @@
+# Fast smoke test on a small sample. Inherits from base.yaml.
+extends: base.yaml
+experiment_name: smoke_test
+sample_fraction: 0.01
+periods:
+  eval_start: "2020Q1"
+  eval_end: "2020Q4"
