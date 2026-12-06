@@ -1,0 +1,51 @@
+version: 2
+
+models:
+  - name: int_ppd_transactions
+    meta: {grain: "1 row = 1 standard residential transaction (transaction_id)"}
+    columns:
+      - name: transaction_id
+        tests: [unique, not_null]
+      - name: property_type
+        tests:
+          - accepted_values:
+              arguments: {values: ['D', 'S', 'T', 'F']}
+      - name: transaction_quarter
+        tests: [not_null]
+
+  - name: int_postcodes_england
+    meta: {grain: "1 row = 1 English postcode (normalized_postcode)"}
+    columns:
+      - name: normalized_postcode
+        tests: [unique, not_null]
+      - name: lsoa11cd
+        tests: [not_null]
+      - name: lad_code
+        tests: [not_null]
+      - name: ruc11_class
+        tests:
+          - accepted_values:
+              arguments: {values: ['A1', 'B1', 'C1', 'C2', 'D1', 'D2', 'E1', 'E2']}
+              config: {severity: warn}
+
+  - name: int_lsoa_neighbourhood
+    meta: {grain: "1 row = 1 LSOA 2011 in England (lsoa11cd)"}
+    columns:
+      - name: lsoa11cd
+        tests: [unique, not_null]
+      - name: imd_score
+        tests: [not_null]
+
+  - name: int_ashe_la_year
+    meta: {grain: "1 row = 1 English LAD x ASHE year (lad_year_key)"}
+    columns:
+      - name: lad_year_key
+        tests: [unique, not_null]
+      - name: ashe_weekly_pay_median
+        tests: [not_null]
+
+  - name: int_epc_attributes
+    meta: {grain: "1 row = 1 PPD transaction linked to an EPC (transaction_id)"}
+    columns:
+      - name: transaction_id
+        tests: [unique, not_null]

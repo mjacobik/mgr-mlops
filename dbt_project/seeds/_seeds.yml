@@ -1,0 +1,10 @@
+version: 2
+
+seeds:
+  - name: lad_code_harmonisation
+    description: Maps Local Authority codes found in ASHE onto the LAD codes used by ONSPD.
+    columns:
+      - name: lad_code_source
+        tests: [unique, not_null]
+      - name: lad_code_target
+        tests: [not_null]
