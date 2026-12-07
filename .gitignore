@@ -38,3 +38,4 @@ build/
 
 # Smoke-test tuning output
 configs/tuned/smoke/
+*.log

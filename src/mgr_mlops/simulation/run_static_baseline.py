@@ -23,7 +23,7 @@ def main(argv: list[str] | None = None) -> int:
 
     cfg = load_config(args.config)
     columns = [*cfg.features.all, cfg.target.column]
-    print(f"[{cfg.experiment_name}/{cfg.variant}] loading {cfg.paths.gold_table} ...")
+    print(f"[{cfg.experiment_name}/{cfg.variant}] loading {cfg.paths.gold_table} ...", flush=True)
     df = load_gold(
         cfg.paths.warehouse,
         cfg.paths.gold_table,
@@ -32,7 +32,7 @@ def main(argv: list[str] | None = None) -> int:
         cfg.periods.eval_end,
         cfg.sample_fraction,
     )
-    print(f"  {len(df):,} rows, {len(cfg.features.all)} features")
+    print(f"  {len(df):,} rows, {len(cfg.features.all)} features", flush=True)
 
     res = run_static_baseline(cfg, df, retune=args.retune)
     q = res.quarterly[["quarter", "n", "macro_f1", "accuracy"]]

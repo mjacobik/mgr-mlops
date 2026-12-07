@@ -82,8 +82,15 @@ def _tune(cfg: ExperimentConfig, df: pd.DataFrame, splits: StaticSplits, path: P
     enc = FeatureEncoder(cfg.features.categorical, cfg.features.active_numerical).fit(train)
     target = cfg.target.column
 
+    print(f"  tuning: {cfg.tuning.n_trials} trials on {len(train):,} rows ...", flush=True)
+
     def on_trial(i: int, params: dict[str, Any], score: float) -> None:
         mlflow.log_metric("tuning_macro_f1", score, step=i)
+        print(
+            f"    trial {i + 1}/{cfg.tuning.n_trials}: macro_f1={score:.4f} "
+            f"n_estimators={params['n_estimators']}",
+            flush=True,
+        )
 
     result = random_search(
         cfg.model,
@@ -140,6 +147,8 @@ def run_static_baseline(
         mlflow.log_dict(cfg.model_dump(mode="json"), "config.json")
 
         tuned_now = retune or not tuned_path.exists()
+        if not tuned_now:
+            print(f"  using frozen hyperparameters from {tuned_path}", flush=True)
         if tuned_now:
             _tune(cfg, df, splits, tuned_path)
         params = load_tuned_params(tuned_path)
@@ -148,6 +157,7 @@ def run_static_baseline(
         mlflow.log_artifact(str(tuned_path), "tuning")
 
         # f1_ref: frozen params, trained on tune-train quarters, scored on 2019
+        print("  fitting f1_ref model (tune-train quarters) ...", flush=True)
         tune_train = df[df[QUARTER_COLUMN].isin(splits.tune_train)]
         ref_est, ref_enc = _fit(cfg, params, tune_train)
         reference = _score(cfg, ref_est, ref_enc, df, splits.tune_valid)
@@ -155,6 +165,7 @@ def run_static_baseline(
         threshold = quality_threshold(f1_ref, cfg.evaluation.tolerance)
 
         # deployed static model: whole baseline period, never retrained
+        print("  fitting final static model (whole baseline period) ...", flush=True)
         final_train = df[df[QUARTER_COLUMN].isin(splits.final_train)]
         est, enc = _fit(cfg, params, final_train)
         quarterly = _score(cfg, est, enc, df, splits.evaluation)
