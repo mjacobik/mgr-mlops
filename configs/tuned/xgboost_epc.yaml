@@ -1,0 +1,17 @@
+params:
+  colsample_bytree: 0.9138155859962911
+  learning_rate: 0.1106432627408412
+  max_depth: 9
+  min_child_weight: 5.117430300313627
+  reg_lambda: 17.124002038589037
+  subsample: 0.957248448528879
+  n_estimators: 843
+validation_macro_f1: 0.8488734800422556
+metadata:
+  variant: xgboost_epc
+  tune_train: 2015Q1-2018Q4
+  tune_valid: 2019Q1-2019Q4
+  n_trials: 25
+  sample_fraction: 0.25
+  config_hash: c602c8140221
+  git_commit: 1e77596
