@@ -40,7 +40,8 @@ class FeatureEncoder:
         out: dict[str, object] = {}
         for c in self.categorical:
             values = df[c].astype("string")
-            out[c] = pd.Categorical(values, categories=self.categories[c])
+            known = values.where(values.isin(self.categories[c]))  # unseen level -> <NA>
+            out[c] = pd.Categorical(known, categories=self.categories[c])
         for c in self.numerical:
             out[c] = df[c].astype("Float64").to_numpy(dtype="float32", na_value=np.nan)
         return pd.DataFrame(out, index=df.index)[self.columns]
