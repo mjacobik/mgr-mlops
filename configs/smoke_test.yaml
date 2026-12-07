@@ -1,7 +1,15 @@
-# Fast smoke test on a small sample. Inherits from base.yaml.
+# Fast end-to-end check on a 1% sample: 2 tuning trials, evaluation on 2020 only.
+# Writes tuned params to a separate directory so the frozen ones are never overwritten.
 extends: base.yaml
 experiment_name: smoke_test
 sample_fraction: 0.01
+paths:
+  tuned_params_dir: configs/tuned/smoke
+strategy:
+  name: static
+tuning:
+  n_trials: 2
+  max_estimators: 200
+  early_stopping_rounds: 10
 periods:
-  eval_start: "2020Q1"
   eval_end: "2020Q4"

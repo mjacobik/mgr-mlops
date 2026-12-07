@@ -1,0 +1,8 @@
+# RQ1 baseline: static XGBoost trained on 2015-2019, evaluated on 2020-2023 without retraining.
+extends: base.yaml
+experiment_name: rq1_static_baseline
+run_name: static_xgboost_epc
+strategy:
+  name: static
+features:
+  use_epc: true

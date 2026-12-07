@@ -4,7 +4,7 @@ Canonical instructions for coding agents (Claude Code, Google Jules, Cursor, Cod
 This is the single instruction file for all agents (Claude Code ≥ 2.1.277 reads it natively). Do **not** add `CLAUDE.md` or `CLAUDE.local.md`: Claude Code would read those instead of this file.
 
 **Working title:** *Architecture for adaptive lifecycle management of machine learning models in non-stationary environments: the case of the real estate market.*
-Thesis outline (Polish original): `docs/konspekt.md`. Methodological decisions: `docs/decisions.md`. Data sources: `docs/data_sources.md`.
+Methodological decisions: `docs/decisions.md`. Data sources: `docs/data_sources.md`.
 
 ---
 
@@ -16,12 +16,14 @@ uv run pytest -q                                         # unit + anti-leakage t
 uv run ruff check src/ tests/                            # lint
 uv run ruff format --check src/ tests/                   # format
 (cd dbt_project && uv run dbt build --profiles-dir .)    # seeds + models + tests (DuckDB)
-uv run python -m mgr_mlops.simulation.run_walk_forward --config configs/smoke_test.yaml
+uv run python -m mgr_mlops.simulation.run_static_baseline --config configs/smoke_test.yaml   # smoke test
+uv run python -m mgr_mlops.simulation.run_static_baseline --config configs/static_xgb_epc.yaml # RQ1 baseline
+uv run mlflow ui --backend-store-uri sqlite:///mlruns/mlflow.db                               # browse runs
 ```
 
 All of the above must pass before proposing changes or opening a PR (dbt only if `data/raw/` is populated — otherwise say so in the PR).
 
-**Language: everything in the repository is in English** — code, identifiers, comments, docstrings, commit messages, YAML, SQL and all documentation. The only exception is `docs/konspekt.md` (verbatim copy of the official Polish thesis outline).
+**Language: everything in the repository is in English** — code, identifiers, comments, docstrings, commit messages, YAML, SQL and all documentation.
 
 ---
 
@@ -53,14 +55,16 @@ For each quarter `t` in the evaluation period:
 5. **Log** everything to MLflow (schema in §8).
 
 Window strategies: `expanding` (2015 Q1 … `t`) and `sliding` (last `window_size_quarters` up to `t`).
-Required reference strategies: `static` (no retraining after 2019 Q4) and `periodic` (retrain every quarter, no detection). Hyperparameters are tuned **once** on the baseline period and frozen during simulation, unless `docs/decisions.md` says otherwise.
+Required reference strategies: `static` (no retraining after 2019 Q4) and `periodic` (retrain every quarter, no detection).
+**Hyperparameters are tuned once and frozen:** random search on 2015 Q1–2018 Q4 vs 2019 Q1–Q4, written to `configs/tuned/<model>_<epc|no_epc>.yaml` and reused by every run. Never re-tune silently — `--retune` only with a decision-log entry. The robustness check with re-tuning at each retraining is a separate, explicitly labelled experiment.
+**All transactions are used**; missing EPC attributes stay NaN (never filter to the EPC-matched subset).
 
 ---
 
 ## 3. Metric definitions (`src/mgr_mlops/evaluation/`)
 
 - `macro_f1(t)` — `sklearn.metrics.f1_score(..., average="macro")` for quarter `t`.
-- `f1_ref` — mean one-step-ahead `macro_f1` over 2019 Q1–Q4.
+- `f1_ref` — mean quarterly `macro_f1` over 2019 Q1–Q4 of the model with the frozen hyperparameters trained on 2015 Q1–2018 Q4 (`periods.tune_train_end`).
 - `quality_threshold = (1 - tolerance) * f1_ref`; `tolerance` from YAML (default `0.05`).
 - `recovery_time` — quarters from the first quarter with `macro_f1 < quality_threshold` to the next quarter with `macro_f1 ≥ quality_threshold`. Never recovered → `NaN` plus `recovered=False` (never a sentinel value).
 - `cumulative_loss = Σ_t max(0, f1_ref − macro_f1(t))` over 2020 Q1 … 2023 Q4.
@@ -76,7 +80,7 @@ Deliberately **minimal, fully local** infrastructure:
 - **Python 3.11+**, environment managed with `uv` (commit `uv.lock`).
 - **Warehouse:** `DuckDB` + `dbt-core` + `dbt-duckdb`, Medallion layout (`bronze` → `silver` → `gold`). Bronze reads raw files directly with `read_csv` (no separate ingestion script); dbt-duckdb applies `str.format_map()` to `external_location`, so source definitions must not contain curly braces. Generic test arguments go under `arguments:` (dbt ≥ 1.10).
 - **Modelling and explainability:** `XGBoost`, `LightGBM`, `scikit-learn`, `shap` (`TreeExplainer` only).
-- **Drift and experiment tracking:** `evidently` and local `mlflow` (file backend `mlruns/`). Evidently's API changes between versions — all calls go through **one adapter** in `src/mgr_mlops/drift/`; nothing else imports `evidently`.
+- **Drift and experiment tracking:** `evidently` and local `mlflow` (SQLite backend `mlruns/mlflow.db`, artifacts in `mlruns/artifacts/`, set up by `mgr_mlops.tracking`). Evidently's API changes between versions — all calls go through **one adapter** in `src/mgr_mlops/drift/`; nothing else imports `evidently`.
 - **NO extra infrastructure:** no Airflow, Kubernetes, Spark, Feast/Tecton, REST/online services or Docker unless the user explicitly asks. The old `BGD` warehouse (PostgreSQL/Airflow/Kafka) is a separate project and **not** a dependency.
 
 ---
@@ -86,7 +90,7 @@ Deliberately **minimal, fully local** infrastructure:
 | Path | Responsibility | Git |
 | :--- | :--- | :--- |
 | `AGENTS.md` | Agent instructions (single source for all tools) | commit |
-| `docs/` | Thesis outline, decision log, data sources | commit |
+| `docs/` | Decision log, data sources | commit |
 | `data/raw/<source>/` | Raw files: `ppd/`, `onspd/`, `imd2019/`, `ashe/`, `ucl_epc/` (layout in `data/raw/README.md`) | **never** (except README) |
 | `data/warehouse/` | DuckDB file | **never** |
 | `dbt_project/models/bronze/` | `_sources.yml` + `stg_*` tables, 1:1 with sources, typing/renaming only | commit |
@@ -98,7 +102,8 @@ Deliberately **minimal, fully local** infrastructure:
 | `src/mgr_mlops/config.py` | The only place that parses YAML configs | commit |
 | `src/mgr_mlops/features.py` | Forbidden-feature contract | commit |
 | `src/mgr_mlops/{data,modeling,drift,simulation,explainability,evaluation}/` | Pipeline modules | commit |
-| `configs/` | `base.yaml`, `smoke_test.yaml`, experiment grids | commit |
+| `configs/` | `base.yaml`, `smoke_test.yaml`, experiment configs (`static_xgb_*.yaml`, grids) | commit |
+| `configs/tuned/` | Frozen hyperparameters written by the tuning step (`smoke/` is gitignored) | commit |
 | `tests/` | `pytest` (unit, integration, anti-leakage, cross-layer contracts) | commit |
 | `mlruns/` | MLflow artefacts | **never** |
 | `notebooks/` | Exploration and thesis figures | commit **without outputs** |
@@ -137,10 +142,10 @@ Deliberately **minimal, fully local** infrastructure:
 ## 8. MLflow logging schema
 
 - One experiment per grid (`experiment_name` from YAML), one run per strategy configuration.
-- **Params:** `strategy`, `window_type`, `window_size_quarters`, `stattest`, `stattest_threshold`, `drift_share`, `model_type`, `use_epc`, `random_state`, `config_hash`, `git_commit`.
-- **Step metrics (`step` = quarter index):** `macro_f1`, `drift_detected`, `drift_share_observed`, `retrained`.
-- **Summary metrics:** `recovery_time`, `cumulative_loss`, `retraining_count`, `f1_ref`.
-- **Artifacts:** resolved YAML, quarter-by-quarter table (`.csv`), SHAP values (sample) for RQ3.
+- **Params:** `strategy`, `window_type`, `window_size_quarters`, `stattest`, `stattest_threshold`, `drift_share` (adaptive strategies only), `model_type`, `use_epc`, `random_state`, `sample_fraction`, `config_hash`, `git_commit`, frozen hyperparameters as `hp_*`.
+- **Step metrics (`step` = position of the quarter in the evaluation period, 0 = first):** `macro_f1`, `accuracy`, `retrained`, and for adaptive strategies `drift_detected`, `drift_share_observed`.
+- **Summary metrics:** `f1_ref`, `quality_threshold`, `cumulative_loss`, `retraining_count`, `degraded`, `recovered`, `recovery_time` (only when defined — never a sentinel), `min_macro_f1`.
+- **Artifacts:** resolved config, frozen hyperparameters, per-quarter tables (`reference_quarters.csv`, `evaluation_quarters.csv` incl. per-class F1 and class shares), `macro_f1_curve.png`, encoder categories, native model file; later SHAP values (sample) for RQ3.
 
 ---
 

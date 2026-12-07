@@ -2811,6 +2811,7 @@ dependencies = [
     { name = "duckdb" },
     { name = "evidently" },
     { name = "lightgbm" },
+    { name = "matplotlib" },
     { name = "mlflow" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
@@ -2833,7 +2834,6 @@ dev = [
 ]
 notebooks = [
     { name = "jupyterlab" },
-    { name = "matplotlib" },
 ]
 
 [package.metadata]
@@ -2843,6 +2843,7 @@ requires-dist = [
     { name = "duckdb", specifier = ">=1.1" },
     { name = "evidently", specifier = ">=0.6" },
     { name = "lightgbm", specifier = ">=4.3" },
+    { name = "matplotlib", specifier = ">=3.8" },
     { name = "mlflow", specifier = ">=2.12" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "pandas", specifier = ">=2.2" },
@@ -2860,10 +2861,7 @@ dev = [
     { name = "pytest", specifier = ">=8.0" },
     { name = "ruff", specifier = ">=0.5" },
 ]
-notebooks = [
-    { name = "jupyterlab", specifier = ">=4.1" },
-    { name = "matplotlib", specifier = ">=3.8" },
-]
+notebooks = [{ name = "jupyterlab", specifier = ">=4.1" }]
 
 [[package]]
 name = "mistune"

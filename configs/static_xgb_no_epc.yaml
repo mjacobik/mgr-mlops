@@ -1,0 +1,8 @@
+# RQ1 baseline without UCL/EPC dwelling attributes (measures their contribution).
+extends: base.yaml
+experiment_name: rq1_static_baseline
+run_name: static_xgboost_no_epc
+strategy:
+  name: static
+features:
+  use_epc: false
