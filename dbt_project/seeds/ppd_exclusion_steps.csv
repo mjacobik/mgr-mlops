@@ -1,0 +1,9 @@
+exclusion_step,exclusion_reason
+1,PPD category is not A (non-standard transfer)
+2,Property type is Other (O)
+3,Record deleted or without status
+4,Missing postcode
+5,Postcode not found in ONSPD
+6,Postcode outside England
+7,No English LSOA 2011 for the postcode
+8,LSOA 2011 not covered by IMD 2019
