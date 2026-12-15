@@ -33,6 +33,11 @@ All files live in `data/raw/<source>/` (gitignored). Paths in `dbt_project/model
 - `classt` = 11 for a 1:1 PPD–EPC link, 12 when the sale matched several EPCs (one was selected by the authors).
 - The linked EPC can be lodged after the sale (the `lmk_key` appears to embed the lodgement timestamp) → energy efficiency is excluded from default features.
 
+**Measured coverage in `gold_ml_transactions`** (`analyses/match_rates_by_quarter.sql`, run 2026-12-14)
+- EPC match rate: 94.4–95.1% in 2015–2017, rising to 96.2–96.8% in 2018Q4–2020Q4, 95.0–95.8% in 2021–2022, then **falling in 2023: 94.4% (Q1), 92.7% (Q2), 89.4% (Q3), 85.4% (Q4)** — most likely an artefact of the linked dataset's cut-off (`hpm_la_2024`) rather than a market change.
+- Floor area available: ~0.1 pp below the match rate (plausibility filter).
+- ASHE imputed: ~4.4–4.6% of transactions in 2015–2018, ~3.3–3.8% in 2019–2022 (BCP data available from 2018), 0% in 2023 (all LAs have 2022 estimates).
+
 ## Known pitfalls (for thesis chapter 3 and limitations)
 
 - **IMD 2019** was published in September 2019 using indicator data mostly from 2015–2018 — a mild look-ahead within the baseline period; an accepted trade-off since IMD editions are not comparable over time.

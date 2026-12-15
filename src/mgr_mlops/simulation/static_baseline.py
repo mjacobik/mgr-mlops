@@ -197,9 +197,7 @@ def run_static_baseline(
             plot_f1_curve(
                 quarterly, f1_ref, threshold, f"Static {cfg.variant}", t / "macro_f1_curve.png"
             )
-            (t / "feature_encoder.json").write_text(
-                json.dumps({"columns": enc.columns, "categories": enc.categories}, indent=2)
-            )
+            (t / "feature_encoder.json").write_text(json.dumps(enc.to_json(), indent=2))
             (t / "config.yaml").write_text(yaml.safe_dump(cfg.model_dump(mode="json")))
             save_estimator(est, cfg.model.type, t / "model")
             mlflow.log_artifacts(str(t))

@@ -1,0 +1,10 @@
+# RQ1 comparison model: static LightGBM with EPC features, same protocol as XGBoost.
+extends: base.yaml
+experiment_name: rq1_static_baseline
+run_name: static_lightgbm_epc
+model:
+  type: lightgbm
+strategy:
+  name: static
+features:
+  use_epc: true

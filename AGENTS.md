@@ -18,6 +18,7 @@ uv run ruff format --check src/ tests/                   # format
 (cd dbt_project && uv run dbt build --profiles-dir .)    # seeds + models + tests (DuckDB)
 uv run python -m mgr_mlops.simulation.run_static_baseline --config configs/smoke_test.yaml   # smoke test
 uv run python -m mgr_mlops.simulation.run_static_baseline --config configs/static_xgb_epc.yaml # RQ1 baseline
+uv run python -m mgr_mlops.simulation.run_static_baseline --config configs/static_lgbm_epc.yaml # RQ1 comparison model
 uv run mlflow ui --backend-store-uri sqlite:///mlruns/mlflow.db                               # browse runs
 ```
 
@@ -94,15 +95,16 @@ Deliberately **minimal, fully local** infrastructure:
 | `data/raw/<source>/` | Raw files: `ppd/`, `onspd/`, `imd2019/`, `ashe/`, `ucl_epc/` (layout in `data/raw/README.md`) | **never** (except README) |
 | `data/warehouse/` | DuckDB file | **never** |
 | `dbt_project/models/bronze/` | `_sources.yml` + `stg_*` tables, 1:1 with sources, typing/renaming only | commit |
-| `dbt_project/models/silver/` | `int_*`: PPD filters, England postcode bridge (LSOA 2011, LAD, region, RUC 2011), IMD, ASHE grid, cleaned EPC | commit |
+| `dbt_project/models/silver/` | `int_*`: PPD filters, England postcode bridge (LSOA 2011, LAD, region, RUC 2011), IMD, ASHE grid, cleaned EPC; `int_ppd_exclusions` = cleaning audit (first failed filter per PPD record) | commit |
 | `dbt_project/models/gold/` | Star schema: `fct_transactions` + `dim_postcode`, `dim_neighbourhood`, `dim_local_authority_year`, `dim_dwelling_epc`; denormalised `gold_ml_transactions` | commit |
-| `dbt_project/seeds/` | Small lookups (e.g. `lad_code_harmonisation.csv`) | commit |
-| `dbt_project/tests/` | Singular SQL tests (label monotonicity, ASHE point-in-time, period/England, IMD coverage) | commit |
+| `dbt_project/seeds/` | Small lookups: `lad_code_harmonisation.csv`, `ppd_exclusion_steps.csv` (ordered cleaning filters) | commit |
+| `dbt_project/tests/` | Singular SQL tests (label monotonicity, ASHE point-in-time, period/England, IMD coverage, cleaning audit = fact) | commit |
 | `dbt_project/analyses/` | Reporting queries for thesis chapter 3 (cleaning funnel, match rates) | commit |
 | `src/mgr_mlops/config.py` | The only place that parses YAML configs | commit |
 | `src/mgr_mlops/features.py` | Forbidden-feature contract | commit |
 | `src/mgr_mlops/{data,modeling,drift,simulation,explainability,evaluation}/` | Pipeline modules | commit |
-| `configs/` | `base.yaml`, `smoke_test.yaml`, experiment configs (`static_xgb_*.yaml`, grids) | commit |
+| `src/mgr_mlops/diagnostics/` | One-off analyses backing thesis claims (e.g. `epc_coverage`); each logs its own MLflow run tagged with the run it diagnoses | commit |
+| `configs/` | `base.yaml` (incl. one tuning search space per model type), `smoke_test.yaml`, experiment configs (`static_xgb_*.yaml`, `static_lgbm_*.yaml`, grids) | commit |
 | `configs/tuned/` | Frozen hyperparameters written by the tuning step (`smoke/` is gitignored) | commit |
 | `tests/` | `pytest` (unit, integration, anti-leakage, cross-layer contracts) | commit |
 | `mlruns/` | MLflow artefacts | **never** |
@@ -117,11 +119,12 @@ Deliberately **minimal, fully local** infrastructure:
 3. **Feature allow-list.** Only columns listed under `features` in `configs/base.yaml` enter the model. The forbidden list (`src/mgr_mlops/features.py`) covers target leakage (`price`, `priceper`), temporal leakage (dates, quarters, `ruc21*`, `lsoa21*`, `oac21*`, `imd25*`, EPC dates) and identifiers (`transaction_id`, postcodes, `lsoa11cd`, `lad_code`, keys, addresses). Never bypass the validation. Never join BGD marts (`mart_*` aggregates prices → target leakage).
 4. **Geography (England).** IMD 2019 and RUC 2011 are defined on **LSOA 2011** (32,844 areas in England) → postcode → LSOA mapping uses `lsoa11cd` only, never `lsoa21cd`. ONSPD column names carry their vintage (`ctry26cd`, `rgn26cd`, `lad26cd`); only `stg_onspd` may reference them and exposes `ctry_code`, `rgn_code`, `lad_code`. England filter: `ctry_code = 'E92000001'` and `lsoa11cd LIKE 'E01%'`. **Do not** drop terminated postcodes (`doterm`). RUC 2011 comes from ONSPD `ruc11ind` (Output Area level), collapsed to the 8 LSOA classes (F1→E1, F2→E2).
 5. **HM Land Registry PPD.** Only `ppd_category_type = 'A'`, property type ∈ {`D`, `S`, `T`, `F`}, `record_status <> 'D'`, dates 2015-01-01 – 2023-12-31. `transaction_id` is normalised (upper case, no `{}`) to match UCL. Known limitation (document, do not "fix"): PPD registers sales with a delay — the simulation assumes labels for `t` are known when `t` closes.
-6. **dbt grain.** Every silver and gold model declares its grain in YAML (`meta: {grain: ...}`) and has `unique` + `not_null` on its key; facts reference dimensions via `relationships` tests (fan-out protection).
-7. **Data vintage.** Only **IMD 2019** (overall score + 7 domain *scores*, no ranks/deciles) and **RUC 2011**. Never IoD 2025 / RUC 2021 in the baseline model (vintage mismatch with the 2015–2019 period and LSOA 2021 boundaries).
-8. **ASHE (point-in-time).** Resident analysis, full-time, median gross weekly pay, LA × year 2014–2022. A transaction in year `y` gets ASHE from `y - ashe_lag_years` (dbt var, default 1; enforced by `tests/assert_ashe_lag_is_point_in_time.sql`). LA codes are harmonised to ONSPD via the `lad_code_harmonisation` seed. Gaps (LAs created by mergers, suppressed estimates) are filled with the **same-year regional median** and flagged `ashe_is_imputed`; report the share, never impute silently.
-9. **UCL PPD–EPC.** Always `LEFT JOIN` onto the PPD spine by `transaction_id` (UCL is never the base table). Implausible `tfarea` / `numberrooms` become `NULL` (bounds are dbt vars). The linked EPC may have been lodged **after** the sale: structural attributes (floor area, rooms, construction year) are allowed; `epc_energy_efficiency` stays off the allow-list unless `docs/decisions.md` says otherwise. EPC match rate changes over time — report it per quarter; `has_epc` is not a default feature.
-10. **Evidently test sensitivity.** With quarterly PPD samples (≫ 1000 rows) K-S at α = 0.05 rejects H0 almost always, and Evidently's default logic switches to Wasserstein above 1000 rows. The adapter **must explicitly** set method and threshold from YAML:
+6. **Cleaning audit.** Every PPD filter exists twice: in the pipeline (`int_ppd_transactions`, `fct_transactions`) and in the audit `int_ppd_exclusions` (one row per record with its first failed filter, steps defined in the `ppd_exclusion_steps` seed). Changing a filter means changing both; `assert_exclusion_audit_matches_fact` fails otherwise.
+7. **dbt grain.** Every silver and gold model declares its grain in YAML (`meta: {grain: ...}`) and has `unique` + `not_null` on its key; facts reference dimensions via `relationships` tests (fan-out protection).
+8. **Data vintage.** Only **IMD 2019** (overall score + 7 domain *scores*, no ranks/deciles) and **RUC 2011**. Never IoD 2025 / RUC 2021 in the baseline model (vintage mismatch with the 2015–2019 period and LSOA 2021 boundaries).
+9. **ASHE (point-in-time).** Resident analysis, full-time, median gross weekly pay, LA × year 2014–2022. A transaction in year `y` gets ASHE from `y - ashe_lag_years` (dbt var, default 1; enforced by `tests/assert_ashe_lag_is_point_in_time.sql`). LA codes are harmonised to ONSPD via the `lad_code_harmonisation` seed. Gaps (LAs created by mergers, suppressed estimates) are filled with the **same-year regional median** and flagged `ashe_is_imputed`; report the share, never impute silently.
+10. **UCL PPD–EPC.** Always `LEFT JOIN` onto the PPD spine by `transaction_id` (UCL is never the base table). Implausible `tfarea` / `numberrooms` become `NULL` (bounds are dbt vars). The linked EPC may have been lodged **after** the sale: structural attributes (floor area, rooms, construction year) are allowed; `epc_energy_efficiency` stays off the allow-list unless `docs/decisions.md` says otherwise. EPC match rate changes over time — report it per quarter; `has_epc` is not a default feature.
+11. **Evidently test sensitivity.** With quarterly PPD samples (≫ 1000 rows) K-S at α = 0.05 rejects H0 almost always, and Evidently's default logic switches to Wasserstein above 1000 rows. The adapter **must explicitly** set method and threshold from YAML:
     - `stattest: ks` with `stattest_threshold` ∈ [`1e-6`, `1e-1`],
     - comparison modes `wasserstein` and `psi`,
     - a separate test for categorical features (e.g. `chisquare` / `psi`),

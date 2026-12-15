@@ -26,6 +26,19 @@ class FeatureEncoder:
         """Model input columns in a fixed order."""
         return [*self.categorical, *self.numerical]
 
+    def to_json(self) -> dict[str, object]:
+        """Serialisable state (stored next to every saved model)."""
+        return {"columns": self.columns, "categories": self.categories}
+
+    @classmethod
+    def from_json(cls, state: dict[str, object]) -> FeatureEncoder:
+        """Rebuild a fitted encoder from :meth:`to_json` output."""
+        categories = dict(state["categories"])  # type: ignore[arg-type]
+        columns = list(state["columns"])  # type: ignore[arg-type]
+        categorical = [c for c in columns if c in categories]
+        numerical = [c for c in columns if c not in categories]
+        return cls(categorical, numerical, categories)
+
     def fit(self, df: pd.DataFrame) -> FeatureEncoder:
         """Learn categorical levels from the training frame."""
         self.categories = {
