@@ -96,7 +96,8 @@ class Tuning(_Strict):
     sample_fraction: float = Field(gt=0, le=1)
     max_estimators: int = Field(ge=1)
     early_stopping_rounds: int = Field(ge=1)
-    search_space: dict[str, ParamRange]
+    #: One search space per model type (parameter names differ between libraries).
+    search_space: dict[Literal["xgboost", "lightgbm"], dict[str, ParamRange]]
 
 
 class Strategy(_Strict):
@@ -155,6 +156,12 @@ class ExperimentConfig(_Strict):
     drift: Drift
     evaluation: Evaluation
     features: Features
+
+    @model_validator(mode="after")
+    def _search_space_for_model(self) -> ExperimentConfig:
+        if self.model.type not in self.tuning.search_space:
+            raise ValueError(f"tuning.search_space has no entry for model '{self.model.type}'")
+        return self
 
     @property
     def f1_ref_quarters(self) -> list[str]:

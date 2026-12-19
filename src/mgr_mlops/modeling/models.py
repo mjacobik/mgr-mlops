@@ -26,7 +26,8 @@ def build_estimator(model_type: ModelType, params: dict[str, Any], random_state:
     if model_type == "lightgbm":
         from lightgbm import LGBMClassifier
 
-        defaults = {"objective": "multiclass", "n_jobs": -1, "verbose": -1}
+        # subsample_freq=1: without it LightGBM silently ignores `subsample` (bagging off).
+        defaults = {"objective": "multiclass", "n_jobs": -1, "verbose": -1, "subsample_freq": 1}
         return LGBMClassifier(**{**defaults, **params}, random_state=random_state)
     raise ValueError(f"Unknown model type: {model_type}")
 
@@ -81,3 +82,28 @@ def save_estimator(estimator: Any, model_type: ModelType, directory: Path) -> Pa
         path = directory / "model.txt"
         estimator.booster_.save_model(str(path))
     return path
+
+
+class _BoosterClassifier:
+    """Wraps a raw LightGBM booster so that ``predict`` returns class labels."""
+
+    def __init__(self, booster: Any) -> None:
+        self.booster = booster
+
+    def predict(self, x: pd.DataFrame) -> Any:
+        return self.booster.predict(x).argmax(axis=1)
+
+
+def load_estimator(model_type: ModelType, path: Path) -> Any:
+    """Load a model saved by :func:`save_estimator`; the result has ``predict(x)``."""
+    if model_type == "xgboost":
+        from xgboost import XGBClassifier
+
+        est = XGBClassifier(enable_categorical=True)
+        est.load_model(path)
+        return est
+    if model_type == "lightgbm":
+        import lightgbm
+
+        return _BoosterClassifier(lightgbm.Booster(model_file=str(path)))
+    raise ValueError(f"Unknown model type: {model_type}")

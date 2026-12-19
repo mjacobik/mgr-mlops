@@ -73,7 +73,7 @@ def random_search(
     trials: list[dict[str, Any]] = []
     best: tuple[float, dict[str, Any]] = (-1.0, {})
     for i in range(tuning.n_trials):
-        sampled = sample_params(tuning.search_space, rng)
+        sampled = sample_params(tuning.search_space[model.type], rng)
         params = {**model.params, **sampled, "n_estimators": tuning.max_estimators}
         est = build_estimator(model.type, params, random_state)
         n_used = fit_estimator(

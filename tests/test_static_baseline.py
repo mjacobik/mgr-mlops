@@ -1,4 +1,4 @@
-"""End-to-end run of the static baseline on synthetic data (needs xgboost + mlflow)."""
+"""End-to-end run of the static baseline on synthetic data (needs mlflow + the model library)."""
 
 from pathlib import Path
 
@@ -9,7 +9,6 @@ import pytest
 from mgr_mlops.config import load_config
 from mgr_mlops.data.quarters import quarter_range
 
-pytest.importorskip("xgboost")
 pytest.importorskip("mlflow")
 
 from mgr_mlops.simulation.static_baseline import run_static_baseline  # noqa: E402
@@ -33,15 +32,19 @@ def _synthetic(cfg, n_per_quarter: int = 150) -> pd.DataFrame:
     return pd.concat(frames, ignore_index=True)
 
 
-def test_static_baseline_end_to_end(tmp_path: Path) -> None:
+@pytest.mark.parametrize("model_type", ["xgboost", "lightgbm"])
+def test_static_baseline_end_to_end(tmp_path: Path, model_type: str) -> None:
+    pytest.importorskip(model_type)
     cfg = load_config(CONFIGS / "smoke_test.yaml")
     cfg = cfg.model_copy(
         update={
+            "model": cfg.model.model_copy(update={"type": model_type}),
             "paths": cfg.paths.model_copy(
                 update={"mlruns": tmp_path / "mlruns", "tuned_params_dir": tmp_path / "tuned"}
-            )
+            ),
         }
     )
+    assert cfg.variant == f"{model_type}_epc"
     df = _synthetic(cfg)
 
     res = run_static_baseline(cfg, df)
