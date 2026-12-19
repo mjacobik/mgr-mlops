@@ -8,3 +8,9 @@ seeds:
         tests: [unique, not_null]
       - name: lad_code_target
         tests: [not_null]
+
+  - name: ppd_exclusion_steps
+    description: Ordered cleaning filters applied to PPD (used by int_ppd_exclusions and the funnel).
+    columns:
+      - name: exclusion_step
+        tests: [unique, not_null]

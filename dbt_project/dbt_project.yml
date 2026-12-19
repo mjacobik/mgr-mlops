@@ -45,3 +45,7 @@ seeds:
       +column_types:
         lad_code_source: varchar
         lad_code_target: varchar
+    ppd_exclusion_steps:
+      +column_types:
+        exclusion_step: integer
+        exclusion_reason: varchar

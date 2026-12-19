@@ -44,6 +44,19 @@ models:
       - name: ashe_weekly_pay_median
         tests: [not_null]
 
+  - name: int_ppd_exclusions
+    description: >
+      Cleaning audit: every PPD record in 2015-2023 with the first filter it fails
+      (exclusion_step / exclusion_reason; NULL = kept). Source of analyses/cleaning_funnel.sql.
+    meta: {grain: "1 row = 1 PPD record in the study period (transaction_id)"}
+    columns:
+      - name: transaction_id
+        tests: [unique, not_null]
+      - name: exclusion_step
+        tests:
+          - relationships:
+              arguments: {to: ref('ppd_exclusion_steps'), field: exclusion_step}
+
   - name: int_epc_attributes
     meta: {grain: "1 row = 1 PPD transaction linked to an EPC (transaction_id)"}
     columns:
